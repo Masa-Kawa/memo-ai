@@ -36,6 +36,7 @@ def _build_model_registry() -> List[Dict[str, Any]]:
         "openai": "OpenAI",
         "azure": "Azure OpenAI",
         "anthropic": "Anthropic",
+        "ollama": "Ollama (Local)",  # ローカルLLM
     }
     
     # LiteLLMのレジストリに含まれる全モデルを走査
@@ -105,6 +106,35 @@ def _build_model_registry() -> List[Dict[str, Any]]:
             entry["rate_limit_note"] = model_info["rate_limit_note"]
         
         registry.append(entry)
+    
+    # --- Ollamaモデルの動的追加 ---
+    # 環境変数でOLLAMA_API_BASEが設定されている場合、サーバーからモデル一覧を取得
+    from api.config import OLLAMA_API_BASE
+    if OLLAMA_API_BASE:
+        try:
+            import httpx
+            # 同期的にOllamaサーバーからモデル一覧を取得
+            with httpx.Client(timeout=5.0) as client:
+                response = client.get(f"{OLLAMA_API_BASE}/api/tags")
+                if response.status_code == 200:
+                    ollama_models = response.json().get("models", [])
+                    for model in ollama_models:
+                        model_name = model.get("name", "")
+                        if model_name:
+                            # vl (vision language) を含むモデルはvision対応と判定
+                            supports_vision = "vl" in model_name.lower()
+                            registry.append({
+                                "id": f"ollama/{model_name}",
+                                "name": model_name,
+                                "provider": "Ollama (Local)",
+                                "litellm_provider": "ollama",
+                                "supports_vision": supports_vision,
+                                "supports_json": True,
+                                "cost_per_1k_tokens": {"input": 0.0, "output": 0.0},
+                                "rate_limit_note": "ローカル実行"
+                            })
+        except Exception as e:
+            print(f"[Models] Ollamaモデル一覧の取得に失敗: {e}")
     
     # UI表示順序の調整: プロバイダー名 > モデル名でソート
     registry.sort(key=lambda x: (x["provider"], x["name"]))

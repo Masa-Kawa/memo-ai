@@ -34,6 +34,11 @@ GOOGLE_APPLICATION_CREDENTIALS = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
 VERTEX_AI_PROJECT = os.getenv("VERTEX_AI_PROJECT")
 VERTEX_AI_LOCATION = os.getenv("VERTEX_AI_LOCATION", "us-central1")
 
+# --- Ollama設定 (Ollama Configuration) ---
+# ローカルまたはLAN内のOllamaサーバーを使用する場合の設定
+# 例: http://192.168.10.10:11434
+OLLAMA_API_BASE = os.getenv("OLLAMA_API_BASE")
+
 # --- デフォルトモデル設定 (Default Models) ---
 # ユーザーがモデルを選択していない場合に使用されるデフォルトモデル
 # 環境変数でオーバーライド可能です。
@@ -94,6 +99,7 @@ def get_api_key_for_provider(provider: str) -> Optional[str]:
         "openai": OPENAI_API_KEY,
         "azure": os.getenv("AZURE_API_KEY"),
         "anthropic": ANTHROPIC_API_KEY,
+        "ollama": OLLAMA_API_BASE,  # Ollamaはapi_baseを認証情報として扱う
     }
     return provider_map.get(provider.lower())
 
@@ -108,6 +114,10 @@ def is_provider_available(provider: str) -> bool:
     # Vertex AIの場合は特殊なチェック（クレデンシャル + プロジェクトID）
     if provider.lower() in ["vertex_ai", "vertex_ai-vision"]:
         return bool(GOOGLE_APPLICATION_CREDENTIALS and VERTEX_AI_PROJECT)
+    
+    # Ollamaの場合はapi_baseの存在確認
+    if provider.lower() == "ollama":
+        return bool(OLLAMA_API_BASE)
     
     # その他のプロバイダーはAPIキーの存在確認のみ
     return get_api_key_for_provider(provider) is not None

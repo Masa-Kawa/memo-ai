@@ -11,6 +11,7 @@
 ---
 
 ## 📋 目次
+
 1. [前提条件の確認](#前提条件の確認)
 2. [セットアップ手順](#セットアップ手順)
 3. [起動方法](#起動方法)
@@ -46,28 +47,33 @@ python3 --version
 > **� ここからは、先ほど確認した `python` または `python3` コマンドを使用してください**
 
 **先ほど `python3` が使えた場合:**
+
 ```bash
 python3 -m venv venv
 ```
 
 **先ほど `python` が使えた場合:**
+
 ```bash
 python -m venv venv
 ```
 
 ### ステップ2: 仮想環境の有効化
 
-#### 📱 Mac / Linux の場合:
+#### 📱 Mac / Linux の場合
+
 ```bash
 source venv/bin/activate
 ```
 
-#### 🪟 Windows (コマンドプロンプト) の場合:
+#### 🪟 Windows (コマンドプロンプト) の場合
+
 ```bash
 venv\Scripts\activate
 ```
 
-#### 🪟 Windows (PowerShell) の場合:
+#### 🪟 Windows (PowerShell) の場合
+
 ```bash
 venv\Scripts\Activate.ps1
 ```
@@ -82,7 +88,6 @@ venv\Scripts\Activate.ps1
 ```bash
 pip install -r requirements.txt
 ```
-
 
 ### ステップ4: 環境変数の設定
 
@@ -99,14 +104,38 @@ NOTION_DATABASE_ID=your_database_id_here
 ```
 
 > **🔑 APIキーの取得方法:**
+>
 > - **Gemini API**: [Google AI Studio](https://makersuite.google.com/app/apikey)
 > - **Notion API**: [Notion Developers](https://www.notion.so/my-integrations)
 
 Notionページ IDの取得方法
 ページブロックを作成し、開く。
 notionページのURLのうち、ハイフンより後ろの部分
-www.notion.so/memoAI-2e137XXXXXXXXXXXXXff733 　　->　　 2e137XXXXXXXXXXXXXff733
+<www.notion.so/memoAI-2e137XXXXXXXXXXXXXff733> 　　->　　 2e137XXXXXXXXXXXXXff733
 .envの NOTION_ROOT_PAGE_ID=に設定する。
+
+### ステップ5: Ollama（ローカルLLM）を使用する場合（オプション）
+
+LAN内のOllamaサーバーを使用してローカルLLMで推論を行う場合、以下の設定を `.env` に追加します：
+
+```env
+# OllamaサーバーのURL（例: LAN内のサーバー）
+OLLAMA_API_BASE=http://192.168.10.10:11434
+
+# 使用するモデルを ollama/モデル名 形式で指定
+DEFAULT_TEXT_MODEL=ollama/qwen3:4b
+# または
+# DEFAULT_TEXT_MODEL=ollama/lfm2.5-thinking:latest
+
+# ローカルLLMは推論に時間がかかるため、タイムアウトを延長
+LITELLM_TIMEOUT=120
+```
+
+> **💡 ローカルLLMの注意点:**
+>
+> - Ollamaサーバーが稼働していることを確認してください
+> - `ollama list` でインストール済みモデルを確認できます
+> - 推論速度はハードウェアに依存します（GPU推奨）
 
 ---
 
@@ -123,7 +152,9 @@ python -m uvicorn api.index:app --reload --host 0.0.0.0
 ### ❓ よくあるエラーと対処法
 
 #### `No module named uvicorn`
+
 仮想環境を有効化して依存パッケージをインストール:
+
 ```bash
 source venv/bin/activate  # Mac/Linux
 # または
@@ -133,14 +164,17 @@ pip install -r requirements.txt
 ```
 
 #### `Address already in use`
+
 ポート8000が使用中です。以下のいずれかを実行:
 
 **プロセスを終了:**
+
 ```bash
 lsof -ti:8000 | xargs kill -9  # Mac/Linux
 ```
 
 **別のポートを使用:**
+
 ```bash
 # ポート番号を変更する場合は、PORT環境変数も設定してください
 # (起動メッセージで正しいポート番号が表示されます)
@@ -180,6 +214,7 @@ http://localhost:8000
 ### ❌ `python3: command not found` と表示される (Mac/Linux)
 
 **解決策:** `python` コマンドを試してください:
+
 ```bash
 python --version
 python -m venv venv
@@ -188,6 +223,7 @@ python -m venv venv
 ### ❌ `python: command not found` と表示される (Windows)
 
 **解決策:** Pythonが正しくインストールされているか確認してください:
+
 1. [Python公式サイト](https://www.python.org/downloads/)から最新版をダウンロード
 2. インストール時に「Add Python to PATH」にチェックを入れる
 
@@ -196,6 +232,7 @@ python -m venv venv
 **意味:** ポート8000が既に使われています
 
 **解決策1:** 別のポートを使う
+
 ```bash
 # Mac/Linux
 python3 run_server.py --port 8001
@@ -205,11 +242,13 @@ python run_server.py --port 8001
 ```
 
 **解決策2:** 使用中のプロセスを終了する (Mac/Linux)
+
 ```bash
 lsof -ti:8000 | xargs kill -9
 ```
 
 **解決策2:** 使用中のプロセスを終了する (Windows)
+
 ```bash
 netstat -ano | findstr :8000
 taskkill /PID <プロセスID> /F
@@ -223,6 +262,7 @@ taskkill /PID <プロセスID> /F
 NotionとAIをつなぐ「ステートレス」なアーキテクチャを採用しています。
 
 ## 1. アプリケーション概要 (Overview)
+
 - **役割**: Notionを記憶媒体とするAI秘書
 - **アーキテクチャ**:
   `Frontend (ブラウザ)` ↔ `Backend (FastAPI)` ↔ `External (Notion / Gemini)`
@@ -251,6 +291,7 @@ memo_ai/
 ## 3. データの流れ (Data Flow)
 
 ### 💬 チャットの流れ
+
 1. **あなた**: メッセージを入力して送信
 2. **script.js**: `/api/chat` にテキストと画像を送る
 3. **index.py**: リクエストを受け取り、`ai.py` に依頼
@@ -258,6 +299,7 @@ memo_ai/
 5. **画面**: AIの返答を表示
 
 ### 💾 保存の流れ
+
 1. **あなた**: 吹き出しタップ →「Notionに追加」
 2. **script.js**: `/api/save` に保存データを送る
 3. **index.py**: 受け取ったデータを `notion.py` に渡す
@@ -266,17 +308,21 @@ memo_ai/
 ## 4. 改造ガイド (Level別)
 
 ### Level 1 🐣 AIの性格を変える
+
 **ターゲット**: `public/script.js`
 AIへの「システムプロンプト（命令書）」を変更します。
 `12行目周辺` にある `DEFAULT_SYSTEM_PROMPT` を書き換えてみましょう。
+
 ```javascript
 const DEFAULT_SYSTEM_PROMPT = `あなたは大阪弁の陽気なアシスタントです...`;
 ```
 
 ### Level 2 🎨 デザインを変える
+
 **ターゲット**: `public/style.css`
 色やボタンの形を変えます。
 例えば、自分のメッセージの背景色を変えるには `.chat-bubble.user` を探します。
+
 ```css
 .chat-bubble.user {
     background-color: #0084ff; /* ここを好きな色に */
@@ -284,8 +330,10 @@ const DEFAULT_SYSTEM_PROMPT = `あなたは大阪弁の陽気なアシスタン�
 ```
 
 ### Level 3 🔧 Notionへの保存項目を増やす
+
 **ターゲット**: `api/index.py` (SaveRequest), `public/script.js` (saveToDatabase)
 例えば「重要度」というセレクトボックスを追加したい場合：
+
 1. `index.html` に `<select>` を追加
 2. `script.js` でその値を取得して送信データに含める
 3. `api/index.py` で受け取れるようにする
@@ -343,6 +391,7 @@ Vercelなどにデプロイして公開URLを取得できますが、以下の�
    - 予期しない課金が発生していないか確認
 
 4. **デプロイの停止方法**
+
    ```bash
    # Vercel CLIでプロジェクトを削除
    vercel remove memo-ai
@@ -389,6 +438,7 @@ app.add_middleware(
 ```
 
 `.env`に追加：
+
 ```env
 ALLOWED_ORIGINS=https://yourdomain.vercel.app,https://www.yourdomain.com
 ```
@@ -441,6 +491,7 @@ validate_env()
 
 ---
 以下は AI で作成したもの
+
 ## 🎨 改造アイデア集（初心者向け）
 
 このアプリをカスタマイズして、自分だけのAIアシスタントを作りましょう！
@@ -448,7 +499,8 @@ validate_env()
 
 ### 🌟 超初心者向け（HTML/CSS編集のみ）
 
-#### 1. AIの性格を変える ⭐ おすすめ！
+#### 1. AIの性格を変える ⭐ おすすめ
+
 **難易度**: ★☆☆☆☆  
 **編集ファイル**: `public/script.js`
 
@@ -466,6 +518,7 @@ const DEFAULT_SYSTEM_PROMPT = `あなたは優しい先生です。わかりや�
 ```
 
 #### 2. 配色を変える（ダークモード風など）
+
 **難易度**: ★☆☆☆☆  
 **編集ファイル**: `public/style.css`
 
@@ -485,7 +538,8 @@ const DEFAULT_SYSTEM_PROMPT = `あなたは優しい先生です。わかりや�
 
 ### 🎯 初級者向け（JavaScript基礎）
 
-#### 3. タイムスタンプを表示 ⭐ おすすめ！
+#### 3. タイムスタンプを表示 ⭐ おすすめ
+
 **難易度**: ★★☆☆☆  
 **編集ファイル**: `public/script.js`
 
@@ -493,7 +547,8 @@ const DEFAULT_SYSTEM_PROMPT = `あなたは優しい先生です。わかりや�
 
 **実装のヒント**: メッセージを表示する関数内で、`new Date()` を使って現在時刻を取得し、メッセージと一緒に表示します。
 
-#### 4. コピーボタンを追加 ⭐ おすすめ！
+#### 4. コピーボタンを追加 ⭐ おすすめ
+
 **難易度**: ★★☆☆☆  
 **編集ファイル**: `public/script.js`, `public/index.html`
 
@@ -502,6 +557,7 @@ AIの返答を1クリックでコピーできるボタンを追加します。
 **実装のヒント**: `navigator.clipboard.writeText()` APIを使用します。
 
 #### 5. 文字数カウンター
+
 **難易度**: ★★☆☆☆  
 **編集ファイル**: `public/script.js`, `public/index.html`
 
@@ -509,7 +565,8 @@ AIの返答を1クリックでコピーできるボタンを追加します。
 
 ### 🔧 中級者向け（JavaScript応用）
 
-#### 6. メッセージ検索機能 ⭐ おすすめ！
+#### 6. メッセージ検索機能 ⭐ おすすめ
+
 **難易度**: ★★★☆☆  
 **編集ファイル**: `public/script.js`, `public/index.html`
 
@@ -518,6 +575,7 @@ AIの返答を1クリックでコピーできるボタンを追加します。
 **実装のヒント**: `Array.filter()` と `String.includes()` を使って、会話履歴から検索します。
 
 #### 7. 音声入力機能
+
 **難易度**: ★★★☆☆  
 **編集ファイル**: `public/script.js`, `public/index.html`
 
@@ -526,6 +584,7 @@ Web Speech APIを使って、音声でメッセージを入力できます。
 **実装のヒント**: `webkitSpeechRecognition` または `SpeechRecognition` APIを使用します。
 
 #### 8. チャット履歴のエクスポート
+
 **難易度**: ★★★☆☆  
 **編集ファイル**: `public/script.js`
 
@@ -533,7 +592,8 @@ Web Speech APIを使って、音声でメッセージを入力できます。
 
 ### 🐍 中〜上級者向け（Pythonバックエンド）
 
-#### 9. 自動タグ付け機能 ⭐ おすすめ！
+#### 9. 自動タグ付け機能 ⭐ おすすめ
+
 **難易度**: ★★★★☆  
 **編集ファイル**: `api/ai.py`, `api/index.py`
 
@@ -541,7 +601,8 @@ AIがメッセージの内容を分析して、自動的にタグを提案しま
 
 **実装のヒント**: プロンプトに「このメッセージに適切なタグを3つ提案してください」と追加し、レスポンスを解析します。
 
-#### 10. 要約機能 ⭐ おすすめ！
+#### 10. 要約機能 ⭐ おすすめ
+
 **難易度**: ★★★★☆  
 **編集ファイル**: `api/ai.py`, `api/index.py`, `public/script.js`
 
@@ -549,7 +610,8 @@ AIがメッセージの内容を分析して、自動的にタグを提案しま
 
 **実装のヒント**: 新しいエンドポイント `/api/summarize` を作成し、専用のプロンプトでAIに要約させます。
 
-#### 11. ToDoリスト自動抽出 ⭐ おすすめ！
+#### 11. ToDoリスト自動抽出 ⭐ おすすめ
+
 **難易度**: ★★★★☆  
 **編集ファイル**: `api/ai.py`, `api/index.py`
 
@@ -558,6 +620,7 @@ AIがメッセージの内容を分析して、自動的にタグを提案しま
 **実装のヒント**: プロンプトに「このメッセージからタスクをリスト形式で抽出してください」と指示します。
 
 #### 12. 多言語翻訳
+
 **難易度**: ★★★☆☆  
 **編集ファイル**: `api/ai.py`, `api/index.py`, `public/script.js`
 
@@ -566,6 +629,7 @@ AIがメッセージの内容を分析して、自動的にタグを提案しま
 ### 🚀 上級者向け（統合・拡張）
 
 #### 13. リマインダー機能
+
 **難易度**: ★★★★★  
 **編集ファイル**: 複数ファイル + 新規ファイル
 
@@ -574,12 +638,14 @@ AIがメッセージの内容を分析して、自動的にタグを提案しま
 **実装のヒント**: 日時を抽出するパース処理と、スケジュール実行の仕組みが必要です。
 
 #### 14. 日記モード
+
 **難易度**: ★★★☆☆  
 **編集ファイル**: `api/ai.py`, `public/script.js`
 
 毎日の振り返りを促すプロンプトモード。「今日はどんな一日でしたか？」と質問し、回答を自動的にNotionに保存します。
 
 #### 15. 学習アシスタント
+
 **難易度**: ★★★★☆  
 **編集ファイル**: `api/ai.py`
 
@@ -590,6 +656,7 @@ AIがメッセージの内容を分析して、自動的にタグを提案しま
 ### 📖 改造を始める前に
 
 1. **まずはGitでバックアップ**
+
    ```bash
    git add .
    git commit -m "改造前のバックアップ"

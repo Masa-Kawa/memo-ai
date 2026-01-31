@@ -63,12 +63,26 @@ async def generate_json(
             
             # LiteLLM呼び出し (非同期)
             # response_format={"type": "json_object"} によりJSON出力を強制します
-            response = await acompletion(
-                model=model,
-                messages=messages,
-                response_format={"type": "json_object"},
-                timeout=LITELLM_TIMEOUT
-            )
+            # Ollamaの場合はapi_baseを設定
+            api_base = None
+            acompletion_kwargs = {
+                "model": model,
+                "messages": messages,
+                "timeout": LITELLM_TIMEOUT
+            }
+            
+            if model.startswith("ollama/") or model.startswith("ollama_chat/"):
+                # Ollamaサーバーのエンドポイントを設定
+                from api.config import OLLAMA_API_BASE
+                if OLLAMA_API_BASE:
+                    acompletion_kwargs["api_base"] = OLLAMA_API_BASE
+                # 注意: Ollamaは一部モデルでresponse_formatをサポートしない場合がある
+                # その場合はプロンプトでJSON出力を指示する
+            else:
+                # Ollama以外のプロバイダーではJSON出力を強制
+                acompletion_kwargs["response_format"] = {"type": "json_object"}
+            
+            response = await acompletion(**acompletion_kwargs)
             
             # コンテンツの抽出
             content = response.choices[0].message.content
