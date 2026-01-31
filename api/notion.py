@@ -5,8 +5,12 @@ from typing import Dict, List, Optional, Any
 
 # Notion API Configuration
 # Notion APIのバージョンを指定（破壊的変更が多いため固定推奨）
-NOTION_VERSION = "2022-06-28"
+# 2025-09-03: database_id から data_source_id への移行
+NOTION_VERSION = "2025-09-03"
 BASE_URL = "https://api.notion.com/v1"
+
+# data_source_idのキャッシュ（同一セッション内の重複リクエスト防止）
+_data_source_cache: Dict[str, str] = {}
 
 async def safe_api_call(
     method, 
@@ -109,6 +113,45 @@ async def get_page_info(page_id: str) -> Optional[Dict[str, Any]]:
     プロパティ情報や親ページのIDなどを取得するために使用します。
     """
     return await safe_api_call("GET", f"pages/{page_id}")
+
+async def get_data_source_id(database_id: str) -> str:
+    """
+    データベースIDからdata_source_idを取得（キャッシュ付き）
+    
+    Notion API 2025-09-03以降では、ページ作成やクエリにdatabase_idではなく
+    data_source_idを使用する必要があります。この関数はdatabase_idから
+    対応するdata_source_idを取得し、キャッシュします。
+    
+    Args:
+        database_id (str): NotionのデータベースID
+    Returns:
+        str: 対応するdata_source_id
+    Raises:
+        ValueError: data_source_idが見つからない場合
+    """
+    # キャッシュがあれば返す
+    if database_id in _data_source_cache:
+        return _data_source_cache[database_id]
+    
+    # データベース情報を取得（data_sourcesフィールドが含まれる）
+    response = await safe_api_call("GET", f"databases/{database_id}")
+    if not response:
+        raise ValueError(f"データベース {database_id} の情報を取得できませんでした")
+    
+    # data_sourcesフィールドから最初のdata_source_idを取得
+    data_sources = response.get("data_sources", [])
+    if not data_sources:
+        raise ValueError(f"データベース {database_id} にdata_sourcesが見つかりませんでした")
+    
+    data_source_id = data_sources[0].get("id")
+    if not data_source_id:
+        raise ValueError(f"データベース {database_id} のdata_source_idが空です")
+    
+    # キャッシュに保存
+    _data_source_cache[database_id] = data_source_id
+    print(f"[Notion] data_source_id取得: {database_id} -> {data_source_id}")
+    
+    return data_source_id
             
 async def fetch_config_db(config_db_id: str) -> List[Dict[str, str]]:
     """
@@ -117,8 +160,11 @@ async def fetch_config_db(config_db_id: str) -> List[Dict[str, str]]:
     Notion上の「設定用データベース」から、ターゲットID、プロンプト、名前などの設定を読み込みます。
     これにより、アプリケーションの再デプロイなしでアシスタントの挙動を変更できます。
     """
-    # データベースクエリ（全件検索）
-    response = await safe_api_call("POST", f"databases/{config_db_id}/query")
+    # data_source_idを取得
+    data_source_id = await get_data_source_id(config_db_id)
+    
+    # データベースクエリ（全件検索）- 新エンドポイント使用
+    response = await safe_api_call("POST", f"data_sources/{data_source_id}/query")
     if not response:
         return []
         
@@ -157,10 +203,14 @@ async def get_db_schema(target_db_id: str) -> Dict[str, Any]:
     
     AIが正確なJSON構造を生成するために、対象データベースのカラム一覧（型情報含む）を取得します。
     """
-    # データベースメタデータの取得
-    # IDがページIDだった場合、Notionは400を返すが、ここではエラーとして扱わずに例外処理側で判定させるために400を無視設定に入れています。
-    # （呼び出し元で is None チェックをしている場合があるため）
-    response = await safe_api_call("GET", f"databases/{target_db_id}", ignore_errors=[400])
+    # data_source_idを取得（ここでデータベース存在確認も兼ねる）
+    try:
+        data_source_id = await get_data_source_id(target_db_id)
+    except ValueError:
+        raise ValueError("Not a database")
+    
+    # data_sourceエンドポイントからプロパティ情報を取得
+    response = await safe_api_call("GET", f"data_sources/{data_source_id}", ignore_errors=[400])
     if response is None:
         raise ValueError("Not a database")
     
@@ -172,12 +222,15 @@ async def fetch_recent_pages(target_db_id: str, limit: int = 3) -> List[Dict[str
     
     直近に作成されたデータを取得し、AIに「どのような形式でデータが登録されているか」の例として提示します。
     """
-    # データベースクエリ（作成日時順の降順）
+    # data_source_idを取得
+    data_source_id = await get_data_source_id(target_db_id)
+    
+    # データベースクエリ（作成日時順の降順）- 新エンドポイント使用
     body = {
         "page_size": limit,
         "sorts": [{"timestamp": "created_time", "direction": "descending"}]
     }
-    response = await safe_api_call("POST", f"databases/{target_db_id}/query", json=body)
+    response = await safe_api_call("POST", f"data_sources/{data_source_id}/query", json=body)
     if not response:
         return []
     
@@ -191,13 +244,17 @@ async def create_page(target_db_id: str, properties: Dict[str, Any]) -> str:
     指定されたデータベースに新しいページを作成
     
     Args:
-        target_db_id (str): 親データベースのID
+        target_db_id (str): 親データベースのID（内部でdata_source_idに変換）
         properties (Dict): 登録するプロパティ値
     Returns:
         str: 新しく作成されたページのNotion URL
     """
+    # data_source_idを取得
+    data_source_id = await get_data_source_id(target_db_id)
+    
+    # 新しいAPI形式: data_source_idを親として指定
     body = {
-        "parent": {"database_id": target_db_id},
+        "parent": {"type": "data_source_id", "data_source_id": data_source_id},
         "properties": properties
     }
     
@@ -262,12 +319,15 @@ async def query_database(database_id: str, limit: int = 20) -> List[Dict[str, An
     最終更新日時の降順でソートしてデータを取得します。
     データベースコンテンツのプレビュー用などに使用されます。
     """
+    # data_source_idを取得
+    data_source_id = await get_data_source_id(database_id)
+    
     body = {
         "page_size": limit,
         "sorts": [{"timestamp": "last_edited_time", "direction": "descending"}]
     }
     # データベース検索は時間がかかることがあるため、タイムアウトを60秒に延長
-    response = await safe_api_call("POST", f"databases/{database_id}/query", json=body, timeout=60.0)
+    response = await safe_api_call("POST", f"data_sources/{data_source_id}/query", json=body, timeout=60.0)
     if not response:
         return []
     return response.get("results", [])
